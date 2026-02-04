@@ -1,0 +1,51 @@
+# Builder stage: install deps and build
+FROM node:20-slim AS builder
+
+WORKDIR /usr/src/app
+
+# Install build tools (for native modules) and enable Corepack to install/activate pnpm
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3 build-essential ca-certificates git curl && \
+    rm -rf /var/lib/apt/lists/*
+
+# Use Corepack (bundled with Node 20) to enable and prepare pnpm reliably
+RUN corepack enable && corepack prepare pnpm@latest --activate
+
+# Copy config and package files
+COPY tsconfig.json tsconfig.build.json nest-cli.json ./
+COPY .prettierrc eslint.config.mjs ./
+COPY package*.json pnpm-lock.yaml ./
+
+# Install all dependencies (including devDependencies for build)
+RUN pnpm install --frozen-lockfile --unsafe-perm
+
+# Copy source and build
+COPY src/ src/
+RUN pnpm run build
+
+# Runtime stage: minimal image
+FROM node:20-slim AS runner
+
+WORKDIR /usr/src/app
+
+# Create non-root user
+RUN useradd --user-group --create-home --shell /bin/false app
+
+# Copy built artifacts and production node_modules from builder
+COPY --from=builder /usr/src/app/dist ./dist
+COPY --from=builder /usr/src/app/node_modules ./node_modules
+
+# Set ownership to non-root user
+RUN chown -R app:app /usr/src/app
+
+# Switch to non-root user
+USER app
+
+ENV NODE_ENV=production
+
+# Expose application port and run
+EXPOSE 3000
+CMD ["node", "dist/main"]
+
+# Note: Do NOT copy .env into the image. Inject runtime secrets via environment
+# or docker secrets at deployment time.

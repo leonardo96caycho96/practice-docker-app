@@ -1,0 +1,37 @@
+FROM node:20-slim
+
+WORKDIR /usr/src/app
+
+# Install build tools (for native modules) and setup pnpm
+RUN apt-get update && apt-get install -y --no-install-recommends \
+	python3 build-essential ca-certificates git curl && \
+	rm -rf /var/lib/apt/lists/*
+
+ENV PNPM_HOME="/pnpm"
+ENV PATH="$PNPM_HOME:$PATH"
+RUN mkdir -p $PNPM_HOME && npm install -g pnpm@latest
+
+# Copy configuration files first (minimal cache busting)
+COPY tsconfig.json tsconfig.build.json nest-cli.json ./
+COPY .prettierrc eslint.config.mjs ./
+
+# Copy package files and lockfile
+COPY package*.json pnpm-lock.yaml ./
+
+# Install all dependencies (including devDependencies for local dev)
+# During development allow updating the lockfile if it is out-of-sync.
+# NOTE: For reproducible builds (CI/prod) you should keep --frozen-lockfile
+RUN pnpm install --no-frozen-lockfile --unsafe-perm
+
+# Copy environment file (local development)
+ARG ENV_FILE=.env.local
+COPY ${ENV_FILE} .env
+
+# Copy source code (will be mounted via docker-compose volume in local dev)
+COPY src/ src/
+
+# Expose application port
+EXPOSE 3000
+
+# Run Nest in watch mode for hot-reload
+CMD ["pnpm", "run", "start:dev"]

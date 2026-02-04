@@ -1,0 +1,42 @@
+version: "3.8"
+services:
+  app:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.prod
+    # Inject runtime environment from the orchestration layer (do not bake secrets into image)
+    env_file:
+      - .env
+      - .env.prod
+    depends_on:
+      - db
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:3000/api/hello || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+    # Resource constraints (honored in Swarm/Kubernetes; left as documentation for operators)
+    deploy:
+      resources:
+        limits:
+          cpus: '0.50'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+
+  db:
+    image: postgres:18
+    env_file:
+      - .env
+      - .env.prod
+    environment:
+      POSTGRES_USER: ${PG_USER}
+      POSTGRES_PASSWORD: ${PG_PASSWORD}
+      POSTGRES_DB: ${PG_DB}
+    # Use a configurable host path for Postgres 18+ data directory
+    volumes:
+      - ${PGDATA_PATH}:/var/lib/postgresql

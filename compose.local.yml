@@ -1,0 +1,36 @@
+version: "3.8"
+services:
+  app:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.local
+      args:
+        ENV_FILE: .env.local
+    env_file:
+      - .env
+      - .env.local
+    depends_on:
+      - db
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+    volumes:
+      - ./:/usr/src/app:delegated
+      - /usr/src/app/node_modules
+    command: pnpm run start:dev
+
+  db:
+    image: postgres:18
+    env_file:
+      - .env
+      - .env.local
+    environment:
+      POSTGRES_USER: ${PG_USER}
+      POSTGRES_PASSWORD: ${PG_PASSWORD}
+      POSTGRES_DB: ${PG_DB}
+    ports:
+      - "5432:5432"
+    # For Postgres 18+ mount the host path at /var/lib/postgresql so
+    # the image can place version-specific subdirectories (e.g. /var/lib/postgresql/18/main)
+    volumes:
+      - ${PGDATA_PATH:-./pgdata}:/var/lib/postgresql
